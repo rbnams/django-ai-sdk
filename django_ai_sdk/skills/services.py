@@ -2,8 +2,13 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from django_ai_sdk.errors import UserError
+from asgiref.sync import sync_to_async
+from django.utils.text import slugify
+
+from django_ai_sdk.errors import NotFound, UserError
+from django_ai_sdk.permissions import Operation, PermissionDomain, PermissionsMixin, user_pk
 from django_ai_sdk.skills.conf import SKILLS_APP, get_skill_registry, is_installed
+from django_ai_sdk.skills.definitions import MAX_NAME_LENGTH, Skill
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
@@ -12,7 +17,8 @@ if TYPE_CHECKING:
     from django.contrib.auth.models import AnonymousUser
 
     from django_ai_sdk.agents.models import AgentSettings
-    from django_ai_sdk.skills.definitions import Skill
+    from django_ai_sdk.skills.models import StoredSkill
+    from django_ai_sdk.types import UserType
 
 
 async def aget_skill_keys(agent: AgentSettings) -> list[str]:
@@ -115,7 +121,112 @@ async def aset_skill_keys(agent: AgentSettings, keys: Sequence[str]) -> None:
     await AgentSkills.objects.aupdate_or_create(agent=agent, defaults={"skill_keys": list(keys)})
 
 
+def _read_skill(markdown: str = "", **fields: str | None) -> Skill:
+    """A skill from SKILL.md text and typed fields, which win over it; a typed name is slugified."""
+    typed = {key: value.strip() for key, value in fields.items() if value and value.strip()}
+    if name := typed.get("name"):
+        typed["name"] = slugify(name).replace("_", "-")[:MAX_NAME_LENGTH].strip("-")
+    try:
+        return Skill.from_markdown(markdown, **typed)
+    except ValueError as exc:
+        raise UserError(str(exc)) from exc
+
+
+async def _save(row: StoredSkill, skill: Skill) -> StoredSkill:
+    from django_ai_sdk.skills.models import StoredSkill
+
+    row.name = skill.name
+    row.description = skill.description
+    row.instructions = skill.instructions
+    taken = StoredSkill.objects.filter(owner_id=row.owner_id, name=row.name)
+    if await taken.exclude(pk=row.pk).aexists():
+        raise UserError(f"A skill named {row.name} already exists.")
+    await row.asave()
+    return row
+
+
+class SkillService(PermissionsMixin):
+    """Stored skills: everyone's, for whoever may manage them, and each user's own."""
+
+    domain = PermissionDomain.SKILL
+
+    @classmethod
+    async def list_skills(cls, *, user: UserType) -> list[StoredSkill]:
+        """The stored skills this user may manage."""
+        from django_ai_sdk.skills.models import StoredSkill
+
+        await cls.has_perms(user, Operation.MANAGE_SKILL)
+        rows = await sync_to_async(cls.has_queryset_perms)(
+            user, Operation.MANAGE_SKILL, queryset=StoredSkill.objects.all()
+        )
+        return [row async for row in rows]
+
+    @classmethod
+    async def get(cls, skill_id: int, *, user: UserType) -> StoredSkill:
+        """The stored skill this user may manage, raising NotFound otherwise."""
+        from django_ai_sdk.skills.models import StoredSkill
+
+        row = await StoredSkill.objects.filter(id=skill_id).afirst()
+        if row is None or not await cls.has_perms(
+            user, Operation.MANAGE_SKILL, obj=row, raise_on_deny=False
+        ):
+            raise NotFound("Skill not found")
+        return row
+
+    @classmethod
+    async def create(
+        cls,
+        *,
+        user: UserType,
+        name: str = "",
+        description: str = "",
+        instructions: str = "",
+        markdown: str = "",
+        enabled: bool = True,
+        shared: bool = False,
+    ) -> StoredSkill:
+        """The user's own skill, or everyone's when `shared`."""
+        from django_ai_sdk.skills.models import StoredSkill
+
+        row = StoredSkill(owner_id=None if shared else user_pk(user), enabled=enabled)
+        await cls.has_perms(user, Operation.MANAGE_SKILL, obj=row)
+        skill = _read_skill(markdown, name=name, description=description, instructions=instructions)
+        return await _save(row, skill)
+
+    @classmethod
+    async def update(
+        cls,
+        skill_id: int,
+        *,
+        user: UserType,
+        name: str | None = None,
+        description: str | None = None,
+        instructions: str | None = None,
+        markdown: str = "",
+        enabled: bool | None = None,
+    ) -> StoredSkill:
+        """Changes the given fields; with `markdown`, the fields not given come from it."""
+        row = await cls.get(skill_id, user=user)
+        fields = {"name": name, "description": description, "instructions": instructions}
+        if not markdown:
+            stored = {
+                "name": row.name,
+                "description": row.description,
+                "instructions": row.instructions,
+            }
+            fields = stored | {key: value for key, value in fields.items() if value is not None}
+        if enabled is not None:
+            row.enabled = enabled
+        return await _save(row, _read_skill(markdown, **fields))
+
+    @classmethod
+    async def delete(cls, skill_id: int, *, user: UserType) -> None:
+        row = await cls.get(skill_id, user=user)
+        await row.adelete()
+
+
 __all__ = [
+    "SkillService",
     "acheck_skill_keys",
     "aget_owned_skills",
     "aget_skill_catalog",

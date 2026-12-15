@@ -77,6 +77,7 @@ class Operation(StrEnum):
     REVIEW_OVERSIGHT = "review_oversight"
     VIEW_OVERSIGHT_AUTHORING = "view_oversight_authoring"
     AUTHOR_OVERSIGHT = "author_oversight"
+    MANAGE_SKILL = "manage_skill"
 
 
 class PermissionDomain(StrEnum):
@@ -86,6 +87,7 @@ class PermissionDomain(StrEnum):
     INTEGRATIONS = "integrations"
     WORKFLOW = "workflow"
     OVERSIGHT = "oversight"
+    SKILL = "skill"
 
 
 class BasePermission(ABC):
@@ -461,6 +463,42 @@ class WorkflowDefaultPermission(BasePermission):
         return queryset
 
 
+class SkillDefaultPermission(BasePermission):
+    """Users manage their own stored skills; everyone's need `change_storedskill`."""
+
+    SHARED_PERMISSION = "django_ai_sdk_skills.change_storedskill"
+
+    async def has_permission(self, user: UserType, operation: Operation, **kwargs: Any) -> bool:
+        return user is not None and bool(user.is_authenticated)
+
+    async def has_object_permission(
+        self,
+        user: UserType,
+        operation: Operation,
+        obj: Any,
+        **kwargs: Any,
+    ) -> bool:
+        if obj.owner_id is None:
+            return await _ahas_perm(user, self.SHARED_PERMISSION)
+        return _owned_by(obj.owner_id, user)
+
+    def get_queryset_perms(
+        self,
+        user: UserType,
+        operation: Operation,
+        queryset: QuerySet,
+    ) -> QuerySet:
+        """Checking the model permission may query the database, so async callers should
+        wrap this in `sync_to_async`.
+        """
+        if user is None or not bool(user.is_authenticated):
+            return queryset.none()
+        mine = Q(owner_id=user.pk)
+        if _has_perm(user, self.SHARED_PERMISSION):
+            return queryset.filter(mine | Q(owner__isnull=True))
+        return queryset.filter(mine)
+
+
 def _has_perm(user: UserType, perm: str) -> bool:
     has_perm = getattr(user, "has_perm", None)
     return has_perm is not None and bool(has_perm(perm))
@@ -490,6 +528,7 @@ DOMAIN_PERMISSION_DEFAULTS: dict[PermissionDomain, list[str]] = {
     PermissionDomain.INTEGRATIONS: ["django_ai_sdk.permissions.IntegrationDefaultPermission"],
     PermissionDomain.WORKFLOW: ["django_ai_sdk.permissions.WorkflowDefaultPermission"],
     PermissionDomain.OVERSIGHT: ["django_ai_sdk.oversight.permissions.OversightDefaultPermission"],
+    PermissionDomain.SKILL: ["django_ai_sdk.permissions.SkillDefaultPermission"],
 }
 
 

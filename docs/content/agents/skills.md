@@ -101,6 +101,31 @@ class AssistantAgent(Agent):
     owned_skills = True
 ```
 
+## Managing stored skills
+
+`SkillService` (`django_ai_sdk.skills.services`) lists, creates, changes and deletes stored skills, and the routers expose it: `get_skills_router()` for Ninja (mount at `"/"`) and `SkillViewSet` for DRF, registered with the skills app.
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /skills/` | Everyone's skills, for whoever may manage them, and the caller's own |
+| `POST /skills/` | A new skill: the caller's own, or everyone's with `"shared": true` |
+| `PATCH /skills/{id}/` | Change the fields sent |
+| `DELETE /skills/{id}/` | Delete it |
+
+Each skill comes back as `id`, `name`, `description`, `instructions`, `enabled` and `shared`. A typed `name` is slugified (`"My tone"` becomes `my-tone`). Send a SKILL.md file's text as `markdown` and its frontmatter and body fill the fields left empty; a PATCH with `markdown` replaces the fields not sent. A name already taken by the caller, or by everyone's skills for a shared one, is a 400 that says so, as are the SKILL.md limits. A skill the caller may not manage is a 404.
+
+Who may do what is the `skill` [permission domain](../manual/permissions.md), one operation, `MANAGE_SKILL`, checked against the row. By default any signed-in user manages their own skills, and everyone's need the `django_ai_sdk_skills.change_storedskill` permission. To let only staff write skills, override the domain:
+
+```python
+from django_ai_sdk.permissions import SkillDefaultPermission
+
+class StaffWritesSkills(SkillDefaultPermission):
+    async def has_object_permission(self, user, operation, obj, **kwargs):
+        return user.is_staff and await super().has_object_permission(user, operation, obj)
+
+AI_SDK_PERMISSIONS = {"skill": ["myapp.permissions.StaffWritesSkills"]}
+```
+
 ## Per user or per thread
 
 `get_skills(thread_id, user)` returns the skills for one turn. By default it unpacks the agent's `skills`, then adds the user's own with `owned_skills`. Override it to choose skills per user:

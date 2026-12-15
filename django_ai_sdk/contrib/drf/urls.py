@@ -12,6 +12,7 @@ from django_ai_sdk.contrib.drf.views import (
     MessageViewSet,
     OpenAPIIntegrationViewSet,
     RuntimeAgentViewSet,
+    SkillViewSet,
     ThreadViewSet,
     WorkflowViewSet,
 )
@@ -30,6 +31,8 @@ if apps.is_installed("django_ai_sdk.integrations.mcp"):
 if apps.is_installed("django_ai_sdk.integrations.openapi"):
     router.register("integrations/apis", OpenAPIIntegrationViewSet, basename="ai-sdk-openapi")
 router.register("integrations", IntegrationViewSet, basename="ai-sdk-integration")
+if apps.is_installed("django_ai_sdk.skills"):
+    router.register("skills", SkillViewSet, basename="ai-sdk-skill")
 
 urlpatterns = [
     path("threads/<str:thread_id>/chat/", ChatView.as_view(), name="ai-sdk-chat"),

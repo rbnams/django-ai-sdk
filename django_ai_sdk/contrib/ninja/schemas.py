@@ -192,6 +192,38 @@ class RuntimeAgentToolItem(Schema):
     path: str
 
 
+class StoredSkillOut(Schema):
+    id: int
+    name: str
+    description: str
+    instructions: str
+    enabled: bool
+    # Everyone's; else the caller's own.
+    shared: bool
+
+    @staticmethod
+    def resolve_shared(obj: Any) -> bool:
+        return obj.owner_id is None
+
+
+class StoredSkillIn(Schema):
+    name: str = ""
+    description: str = ""
+    instructions: str = ""
+    # SKILL.md text: its frontmatter and body fill the fields left empty.
+    markdown: str = ""
+    enabled: bool = True
+    shared: bool = False
+
+
+class StoredSkillPatch(Schema):
+    name: str | None = None
+    description: str | None = None
+    instructions: str | None = None
+    markdown: str = ""
+    enabled: bool | None = None
+
+
 class AgentUserOut(Schema):
     user_id: str
     email: str = ""

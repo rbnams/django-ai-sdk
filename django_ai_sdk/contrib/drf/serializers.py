@@ -566,6 +566,37 @@ class IntegrationSerializer(serializers.Serializer):
     tool_names = serializers.ListField(child=serializers.CharField())
 
 
+class StoredSkillSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+    description = serializers.CharField()
+    instructions = serializers.CharField()
+    enabled = serializers.BooleanField()
+    # Everyone's; else the caller's own.
+    shared = serializers.SerializerMethodField()
+
+    def get_shared(self, obj: Any) -> bool:
+        return obj.owner_id is None
+
+
+class StoredSkillCreateSerializer(serializers.Serializer):
+    name = serializers.CharField(required=False, default="", allow_blank=True)
+    description = serializers.CharField(required=False, default="", allow_blank=True)
+    instructions = serializers.CharField(required=False, default="", allow_blank=True)
+    # SKILL.md text: its frontmatter and body fill the fields left empty.
+    markdown = serializers.CharField(required=False, default="", allow_blank=True)
+    enabled = serializers.BooleanField(required=False, default=True)
+    shared = serializers.BooleanField(required=False, default=False)
+
+
+class StoredSkillUpdateSerializer(serializers.Serializer):
+    name = serializers.CharField(required=False, allow_blank=True)
+    description = serializers.CharField(required=False, allow_blank=True)
+    instructions = serializers.CharField(required=False, allow_blank=True)
+    markdown = serializers.CharField(required=False, default="", allow_blank=True)
+    enabled = serializers.BooleanField(required=False)
+
+
 class WorkflowSerializer(serializers.ModelSerializer):
     title = serializers.SerializerMethodField()
     ready = serializers.SerializerMethodField()
