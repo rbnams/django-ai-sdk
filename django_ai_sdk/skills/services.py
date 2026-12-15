@@ -52,8 +52,9 @@ def get_skill_keys_by_agent(agent_ids: Iterable[Any]) -> dict[Any, list[str]]:
     return {agent_id: list(keys) for agent_id, keys in rows.values_list("agent_id", "skill_keys")}
 
 
-def check_skill_keys(keys: Sequence[str]) -> None:
-    """Raises UserError for keys without the skills app or not in AI_SDK_SKILLS."""
+def check_skill_keys(keys: Sequence[str], *, keep: Sequence[str] = ()) -> None:
+    """Raises UserError for keys outside `keep` without the skills app or not in AI_SDK_SKILLS."""
+    keys = [key for key in keys if key not in keep]
     if not keys:
         return
     if not is_installed():
@@ -64,7 +65,7 @@ def check_skill_keys(keys: Sequence[str]) -> None:
 
 
 async def aset_skill_keys(agent: AgentSettings, keys: Sequence[str]) -> None:
-    check_skill_keys(keys)
+    """Stores the keys as they are: check them first with check_skill_keys."""
     if not is_installed():
         return
     from django_ai_sdk.skills.models import AgentSkills
