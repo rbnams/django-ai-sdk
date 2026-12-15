@@ -78,7 +78,21 @@ AI_SDK_SKILLS = {
 }
 ```
 
-The `skills` key of the runtime agent endpoints holds the keys it picks, stored by the skills app. They come after any skills its class declares. Creating or updating an agent with a key that is not in `AI_SDK_SKILLS` is a 400 that names the unknown keys; a key later removed from `AI_SDK_SKILLS` is skipped, and an update may keep it. Without the app, picking a skill is refused, and setting `AI_SDK_SKILLS` fails the `ai_sdk.E030` check. `GET /agents/runtimes/skills/` (ninja) and `GET runtime-agents/skills/` (DRF) list the catalog for a form, as the tool endpoints do.
+The `skills` key of the runtime agent endpoints holds the keys it picks, stored by the skills app. They come after any skills its class declares. Creating or updating an agent with a key that is not in `AI_SDK_SKILLS` or a stored skill's name is a 400 that names the unknown keys; a key later removed from `AI_SDK_SKILLS` is skipped, and an update may keep it. Without the app, picking a skill is refused, and setting `AI_SDK_SKILLS` fails the `ai_sdk.E030` check. `GET /agents/runtimes/skills/` (ninja) and `GET runtime-agents/skills/` (DRF) list the catalog for a form, as the tool endpoints do.
+
+## Skills written in the app
+
+A skill can also be a `StoredSkill` row, written in the admin or your own screens instead of in code: `name`, `description` and `instructions`, with the same limits (`full_clean()` checks them). A runtime agent picks it by its name, like an `AI_SDK_SKILLS` key, after the `AI_SDK_SKILLS` entries it picks. The catalog endpoints list it after them with `path: ""`; an `AI_SDK_SKILLS` key of the same name wins. A disabled row is skipped.
+
+```python
+from django_ai_sdk.skills.models import StoredSkill
+
+await StoredSkill.objects.acreate(
+    name="meeting-minutes",
+    description="Use when the user asks for minutes of a meeting.",
+    instructions="Decisions first, then actions with an owner and a date.",
+)
+```
 
 ## Per user or per thread
 

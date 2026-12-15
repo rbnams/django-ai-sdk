@@ -25,7 +25,7 @@ from django_ai_sdk.memories import services as memory_services
 from django_ai_sdk.permissions import Operation, PermissionDenied
 from django_ai_sdk.skills import AgentSkillStore
 from django_ai_sdk.skills import conf as skills_conf
-from django_ai_sdk.skills.services import get_skill_keys_by_agent
+from django_ai_sdk.skills.services import aget_skill_catalog, get_skill_keys_by_agent
 from django_ai_sdk.storage import services as thread_services
 from django_ai_sdk.tracing import services as trace_services
 from django_ai_sdk.views import permissions as object_permissions
@@ -56,6 +56,7 @@ ID = r"[^/]+"
 get_agent = async_to_sync(AgentService.get)
 get_thread_agent = async_to_sync(AgentService.get_agent)
 check_agent_perms = async_to_sync(AgentService.has_perms)
+get_skill_catalog = async_to_sync(aget_skill_catalog)
 
 
 def chat_messages(agent: Agent, validated: dict[str, Any]) -> list[Any]:
@@ -472,9 +473,7 @@ class RuntimeAgentViewSet(ApiViewSet):
     def available_skills(self, request: Request) -> Response:
         if not skills_conf.is_installed():
             raise Http404("Skills are not installed")
-        return Response(
-            [{"key": k, "path": p} for k, p in skills_conf.get_skill_registry().items()]
-        )
+        return Response([{"key": k, "path": p} for k, p in get_skill_catalog().items()])
 
     @action(detail=True, methods=["get"])
     def users(self, request: Request, runtime_id: str) -> Response:

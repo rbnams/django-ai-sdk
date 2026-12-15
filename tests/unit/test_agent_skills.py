@@ -338,3 +338,69 @@ def test_without_the_app_the_catalog_is_not_found(client, django_user_model, url
 
     with modify_settings(INSTALLED_APPS={"remove": ["django_ai_sdk.skills"]}):
         assert client.get(url).status_code == 404
+
+
+@pytest.mark.django_db(transaction=True)
+class TestStoredSkills:
+    async def test_a_runtime_agent_picks_a_stored_skill_by_name(self, settings):
+        from django_ai_sdk.agents.config import get_runtime_agent_class
+        from django_ai_sdk.agents.services import AgentService
+        from django_ai_sdk.skills.models import StoredSkill
+        from tests.factories.db import UserFactory
+
+        settings.AI_SDK_SKILLS = CATALOG
+        user = await UserFactory.acreate()
+        await StoredSkill.objects.acreate(
+            name="minutes", description="Use for meeting minutes.", instructions="Decisions first."
+        )
+        config = await AgentService.create_runtime_agent(
+            {"name": "Writer", "skills": ["minutes", "release-notes"]}, user=user
+        )
+
+        skills = await get_runtime_agent_class(config.agent)(config).get_skills()
+
+        assert [skill.name for skill in skills] == ["release-notes", "minutes"]
+
+    async def test_a_disabled_skill_is_not_in_the_catalog(self, settings):
+        from django_ai_sdk.agents.services import AgentService
+        from django_ai_sdk.errors import UserError
+        from django_ai_sdk.skills.models import StoredSkill
+        from django_ai_sdk.skills.services import aget_skill_catalog
+        from tests.factories.db import UserFactory
+
+        settings.AI_SDK_SKILLS = {}
+        user = await UserFactory.acreate()
+        await StoredSkill.objects.acreate(name="off", description="Off.", enabled=False)
+
+        assert await aget_skill_catalog() == {}
+        with pytest.raises(UserError, match="Unknown skills: off"):
+            await AgentService.create_runtime_agent({"name": "Writer", "skills": ["off"]}, user=user)
+
+    def test_a_stored_skill_keeps_the_skill_md_limits(self):
+        from django.core.exceptions import ValidationError
+
+        from django_ai_sdk.skills.models import StoredSkill
+
+        with pytest.raises(ValidationError):
+            StoredSkill(name="Not Valid", description="x").clean()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("url", ["/api/agents/runtimes/skills/", "/drf/runtime-agents/skills/"])
+def test_the_catalog_lists_stored_skills_after_ai_sdk_skills(
+    client, django_user_model, settings, url
+):
+    from django_ai_sdk.skills.models import StoredSkill
+
+    settings.AI_SDK_SKILLS = CATALOG
+    StoredSkill.objects.create(name="minutes", description="Use for meeting minutes.")
+    StoredSkill.objects.create(name="writing", description="Loses to AI_SDK_SKILLS.")
+    client.force_login(django_user_model.objects.create_user(email="u@example.com"))
+
+    items = client.get(url).json()
+
+    assert items == [
+        {"key": "writing", "path": CATALOG["writing"]},
+        {"key": "release-notes", "path": CATALOG["release-notes"]},
+        {"key": "minutes", "path": ""},
+    ]
