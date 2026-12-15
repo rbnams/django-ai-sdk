@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
 
@@ -28,19 +29,39 @@ class AgentSkills(models.Model):
 
 
 class StoredSkill(models.Model):
-    """A skill written in the app instead of in code; runtime agents pick it by name."""
+    """A skill written in the app instead of in code. Without an owner it is everyone's and
+    runtime agents pick it by name; with one, only that user has it, in agents with `owned_skills`.
+    """
 
     name = models.CharField(
-        max_length=MAX_NAME_LENGTH, unique=True, help_text="Lowercase letters, digits and dashes."
+        max_length=MAX_NAME_LENGTH, help_text="Lowercase letters, digits and dashes."
     )
     description = models.TextField(max_length=MAX_DESCRIPTION_LENGTH, help_text="When to use it.")
     instructions = models.TextField(blank=True)
+    owner = models.ForeignKey(
+        str(settings.AUTH_USER_MODEL),
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="stored_skills",
+        help_text="Only this user has the skill; empty is everyone's.",
+    )
     enabled = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
+    owner_id: int | None
+
     class Meta:
         ordering = ["name"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["name"],
+                condition=models.Q(owner__isnull=True),
+                name="stored_skill_shared_name",
+            ),
+            models.UniqueConstraint(fields=["owner", "name"], name="stored_skill_owned_name"),
+        ]
 
     def __str__(self) -> str:
         return self.name

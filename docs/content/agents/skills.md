@@ -82,7 +82,7 @@ The `skills` key of the runtime agent endpoints holds the keys it picks, stored 
 
 ## Skills written in the app
 
-A skill can also be a `StoredSkill` row, written in the admin or your own screens instead of in code: `name`, `description` and `instructions`, with the same limits (`full_clean()` checks them). A runtime agent picks it by its name, like an `AI_SDK_SKILLS` key, after the `AI_SDK_SKILLS` entries it picks. The catalog endpoints list it after them with `path: ""`; an `AI_SDK_SKILLS` key of the same name wins. A disabled row is skipped.
+A skill can also be a `StoredSkill` row, written in the admin or your own screens instead of in code: `name`, `description` and `instructions`, with the same limits (`full_clean()` checks them). A row without an `owner` is everyone's: a runtime agent picks it by its name, like an `AI_SDK_SKILLS` key, after the `AI_SDK_SKILLS` entries it picks. The catalog endpoints list it after them with `path: ""`; an `AI_SDK_SKILLS` key of the same name wins. A disabled row is skipped.
 
 ```python
 from django_ai_sdk.skills.models import StoredSkill
@@ -94,9 +94,16 @@ await StoredSkill.objects.acreate(
 )
 ```
 
+A row with an `owner` is that user's own: it is not in the catalog, and only that user has it, in every agent with `owned_skills = True`, right after the agent's declared skills. Deleting the user deletes their skills.
+
+```python
+class AssistantAgent(Agent):
+    owned_skills = True
+```
+
 ## Per user or per thread
 
-`get_skills(thread_id, user)` returns the skills for one turn. By default it unpacks the agent's `skills`. Override it to choose skills per user:
+`get_skills(thread_id, user)` returns the skills for one turn. By default it unpacks the agent's `skills`, then adds the user's own with `owned_skills`. Override it to choose skills per user:
 
 ```python
 class SupportAgent(Agent):

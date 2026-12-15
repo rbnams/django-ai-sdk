@@ -112,8 +112,8 @@ class RuntimeAgent(Agent):
         thread_id: str = "",
         user: AbstractBaseUser | AnonymousUser | None = None,
     ) -> list[Skill | SkillStore]:
-        """The declared skills, then the ones this agent's settings pick: AI_SDK_SKILLS
-        entries, then stored skills."""
+        """The skills of `Agent.get_skills`, then the ones this agent's settings pick:
+        AI_SDK_SKILLS entries, then stored skills."""
         skills = await super().get_skills(thread_id, user)
         skill_registry = get_skill_registry()
         keys = await aget_skill_keys(self._config)
