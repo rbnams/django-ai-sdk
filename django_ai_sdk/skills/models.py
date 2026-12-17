@@ -9,6 +9,7 @@ from django_ai_sdk.skills.definitions import (
     MAX_NAME_LENGTH,
     Skill,
     check_skill,
+    check_skill_files,
 )
 
 
@@ -38,6 +39,9 @@ class StoredSkill(models.Model):
     )
     description = models.TextField(max_length=MAX_DESCRIPTION_LENGTH, help_text="When to use it.")
     instructions = models.TextField(blank=True)
+    files = models.JSONField(
+        default=dict, blank=True, help_text="Files the skill reads once loaded: path to text."
+    )
     owner = models.ForeignKey(
         str(settings.AUTH_USER_MODEL),
         null=True,
@@ -70,8 +74,14 @@ class StoredSkill(models.Model):
         super().clean()
         try:
             check_skill(self.name, self.description, self.instructions)
+            check_skill_files(self.name, self.files)
         except ValueError as exc:
             raise ValidationError(str(exc)) from exc
 
     def to_skill(self) -> Skill:
-        return Skill(name=self.name, description=self.description, instructions=self.instructions)
+        return Skill(
+            name=self.name,
+            description=self.description,
+            instructions=self.instructions,
+            files=self.files,
+        )

@@ -197,6 +197,8 @@ class StoredSkillOut(Schema):
     name: str
     description: str
     instructions: str
+    # The paths of the files the skill reads once loaded.
+    files: list[str]
     enabled: bool
     # Everyone's; else the caller's own.
     shared: bool
@@ -205,6 +207,10 @@ class StoredSkillOut(Schema):
     def resolve_shared(obj: Any) -> bool:
         return obj.owner_id is None
 
+    @staticmethod
+    def resolve_files(obj: Any) -> list[str]:
+        return sorted(obj.files)
+
 
 class StoredSkillIn(Schema):
     name: str = ""
@@ -212,6 +218,8 @@ class StoredSkillIn(Schema):
     instructions: str = ""
     # SKILL.md text: its frontmatter and body fill the fields left empty.
     markdown: str = ""
+    # Path to text, e.g. {"references/prompts.md": "…"}.
+    files: dict[str, str] = {}
     enabled: bool = True
     shared: bool = False
 
@@ -221,6 +229,8 @@ class StoredSkillPatch(Schema):
     description: str | None = None
     instructions: str | None = None
     markdown: str = ""
+    # Replaces the stored files; leave out to keep them.
+    files: dict[str, str] | None = None
     enabled: bool | None = None
 
 

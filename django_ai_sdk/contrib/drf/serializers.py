@@ -571,12 +571,16 @@ class StoredSkillSerializer(serializers.Serializer):
     name = serializers.CharField()
     description = serializers.CharField()
     instructions = serializers.CharField()
+    files = serializers.SerializerMethodField()
     enabled = serializers.BooleanField()
     # Everyone's; else the caller's own.
     shared = serializers.SerializerMethodField()
 
     def get_shared(self, obj: Any) -> bool:
         return obj.owner_id is None
+
+    def get_files(self, obj: Any) -> list[str]:
+        return sorted(obj.files)
 
 
 class StoredSkillCreateSerializer(serializers.Serializer):
@@ -585,6 +589,9 @@ class StoredSkillCreateSerializer(serializers.Serializer):
     instructions = serializers.CharField(required=False, default="", allow_blank=True)
     # SKILL.md text: its frontmatter and body fill the fields left empty.
     markdown = serializers.CharField(required=False, default="", allow_blank=True)
+    files = serializers.DictField(
+        child=serializers.CharField(allow_blank=True, trim_whitespace=False), required=False
+    )
     enabled = serializers.BooleanField(required=False, default=True)
     shared = serializers.BooleanField(required=False, default=False)
 
@@ -594,6 +601,9 @@ class StoredSkillUpdateSerializer(serializers.Serializer):
     description = serializers.CharField(required=False, allow_blank=True)
     instructions = serializers.CharField(required=False, allow_blank=True)
     markdown = serializers.CharField(required=False, default="", allow_blank=True)
+    files = serializers.DictField(
+        child=serializers.CharField(allow_blank=True, trim_whitespace=False), required=False
+    )
     enabled = serializers.BooleanField(required=False)
 
 

@@ -8,10 +8,10 @@ from django.utils.text import slugify
 from django_ai_sdk.errors import NotFound, UserError
 from django_ai_sdk.permissions import Operation, PermissionDomain, PermissionsMixin, user_pk
 from django_ai_sdk.skills.conf import SKILLS_APP, get_skill_registry, is_installed
-from django_ai_sdk.skills.definitions import MAX_NAME_LENGTH, Skill
+from django_ai_sdk.skills.definitions import MAX_NAME_LENGTH, Skill, check_skill_files
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Sequence
+    from collections.abc import Iterable, Mapping, Sequence
 
     from django.contrib.auth.base_user import AbstractBaseUser
     from django.contrib.auth.models import AnonymousUser
@@ -121,13 +121,19 @@ async def aset_skill_keys(agent: AgentSettings, keys: Sequence[str]) -> None:
     await AgentSkills.objects.aupdate_or_create(agent=agent, defaults={"skill_keys": list(keys)})
 
 
-def _read_skill(markdown: str = "", **fields: str | None) -> Skill:
+def _read_skill(
+    markdown: str = "", files: Mapping[str, str] | None = None, **fields: str | None
+) -> Skill:
     """A skill from SKILL.md text and typed fields, which win over it; a typed name is slugified."""
-    typed = {key: value.strip() for key, value in fields.items() if value and value.strip()}
+    typed: dict[str, Any] = {
+        key: value.strip() for key, value in fields.items() if value and value.strip()
+    }
     if name := typed.get("name"):
         typed["name"] = slugify(name).replace("_", "-")[:MAX_NAME_LENGTH].strip("-")
     try:
-        return Skill.from_markdown(markdown, **typed)
+        skill = Skill.from_markdown(markdown, files=dict(files or {}), **typed)
+        check_skill_files(skill.name, skill.files)
+        return skill
     except ValueError as exc:
         raise UserError(str(exc)) from exc
 
@@ -138,6 +144,7 @@ async def _save(row: StoredSkill, skill: Skill) -> StoredSkill:
     row.name = skill.name
     row.description = skill.description
     row.instructions = skill.instructions
+    row.files = dict(skill.files)
     taken = StoredSkill.objects.filter(owner_id=row.owner_id, name=row.name)
     if await taken.exclude(pk=row.pk).aexists():
         raise UserError(f"A skill named {row.name} already exists.")
@@ -182,15 +189,18 @@ class SkillService(PermissionsMixin):
         description: str = "",
         instructions: str = "",
         markdown: str = "",
+        files: Mapping[str, str] | None = None,
         enabled: bool = True,
         shared: bool = False,
     ) -> StoredSkill:
-        """The user's own skill, or everyone's when `shared`."""
+        """The user's own skill, or everyone's when `shared`; `files` maps paths to texts."""
         from django_ai_sdk.skills.models import StoredSkill
 
         row = StoredSkill(owner_id=None if shared else user_pk(user), enabled=enabled)
         await cls.has_perms(user, Operation.MANAGE_SKILL, obj=row)
-        skill = _read_skill(markdown, name=name, description=description, instructions=instructions)
+        skill = _read_skill(
+            markdown, files, name=name, description=description, instructions=instructions
+        )
         return await _save(row, skill)
 
     @classmethod
@@ -203,6 +213,7 @@ class SkillService(PermissionsMixin):
         description: str | None = None,
         instructions: str | None = None,
         markdown: str = "",
+        files: Mapping[str, str] | None = None,
         enabled: bool | None = None,
     ) -> StoredSkill:
         """Changes the given fields; with `markdown`, the fields not given come from it."""
@@ -217,7 +228,8 @@ class SkillService(PermissionsMixin):
             fields = stored | {key: value for key, value in fields.items() if value is not None}
         if enabled is not None:
             row.enabled = enabled
-        return await _save(row, _read_skill(markdown, **fields))
+        files = row.files if files is None else files
+        return await _save(row, _read_skill(markdown, files, **fields))
 
     @classmethod
     async def delete(cls, skill_id: int, *, user: UserType) -> None:

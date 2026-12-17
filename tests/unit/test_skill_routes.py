@@ -50,6 +50,7 @@ def test_a_user_writes_their_own(client, root, user):
         "name": "my-tone",
         "description": "Use for my mails.",
         "instructions": "",
+        "files": [],
         "enabled": True,
         "shared": False,
     }
@@ -72,6 +73,7 @@ def test_from_a_skill_md_text_the_typed_fields_win(client, root, user):
         ({"name": "tone"}, "needs a description"),
         ({"name": "!!", "description": "x"}, "must be lowercase letters"),
         ({"markdown": "---\nname: [\n---\nx"}, "not valid YAML"),
+        ({"name": "tone", "description": "x", "files": {f"{n}.md": "" for n in range(21)}}, "more than 20 files"),
     ],
 )
 def test_a_bad_skill_says_why(client, root, user, data, message):
@@ -154,6 +156,24 @@ def test_a_patch_changes_only_what_it_sends(client, root, user):
         "Short.",
         False,
     )
+
+
+def test_files_come_along_and_a_patch_without_them_keeps_them(client, root, user):
+    response = post(
+        client, root, markdown=SKILL_MD, files={"references/template.md": "# Minutes"}
+    )
+    skill = StoredSkill.objects.get()
+
+    assert response.json()["files"] == ["references/template.md"]
+    assert skill.to_skill().files == {"references/template.md": "# Minutes"}
+
+    patch(client, root, skill, enabled=False)
+    skill.refresh_from_db()
+    assert skill.files == {"references/template.md": "# Minutes"}
+
+    patch(client, root, skill, files={"a.md": "A"})
+    skill.refresh_from_db()
+    assert skill.files == {"a.md": "A"}
 
 
 def test_a_patch_with_a_skill_md_text_replaces_the_rest(client, root, user):

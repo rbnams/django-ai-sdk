@@ -112,7 +112,9 @@ class AssistantAgent(Agent):
 | `PATCH /skills/{id}/` | Change the fields sent |
 | `DELETE /skills/{id}/` | Delete it |
 
-Each skill comes back as `id`, `name`, `description`, `instructions`, `enabled` and `shared`. A typed `name` is slugified (`"My tone"` becomes `my-tone`). Send a SKILL.md file's text as `markdown` and its frontmatter and body fill the fields left empty; a PATCH with `markdown` replaces the fields not sent. A name already taken by the caller, or by everyone's skills for a shared one, is a 400 that says so, as are the SKILL.md limits. A skill the caller may not manage is a 404.
+Each skill comes back as `id`, `name`, `description`, `instructions`, `files` (the paths only), `enabled` and `shared`. A typed `name` is slugified (`"My tone"` becomes `my-tone`). Send a SKILL.md file's text as `markdown` and its frontmatter and body fill the fields left empty; a PATCH with `markdown` replaces the fields not sent. A name already taken by the caller, or by everyone's skills for a shared one, is a 400 that says so, as are the SKILL.md limits. A skill the caller may not manage is a 404.
+
+Send the files the skill reads once loaded as `files`, path to text (`{"references/template.md": "..."}`): at most 20, together at most 500,000 characters. The model reads them with `read_skill_file`, as with a skill from a folder. A PATCH without `files` keeps them; with `files` it replaces them.
 
 Who may do what is the `skill` [permission domain](../manual/permissions.md), one operation, `MANAGE_SKILL`, checked against the row. By default any signed-in user manages their own skills, and everyone's need the `django_ai_sdk_skills.change_storedskill` permission. To let only staff write skills, override the domain:
 
