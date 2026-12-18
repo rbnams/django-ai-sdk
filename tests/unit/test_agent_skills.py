@@ -434,19 +434,16 @@ class TestStoredSkills:
 
     async def test_a_stored_skill_that_is_no_longer_valid_is_left_out(self):
         from django_ai_sdk.skills.models import StoredSkill
-        from django_ai_sdk.skills.services import aget_owned_skills
-        from tests.factories.db import UserFactory
+        from django_ai_sdk.skills.services import aget_stored_skills
 
-        user = await UserFactory.acreate()
-        await StoredSkill.objects.acreate(name="Not Valid", description="x", owner=user)
-        await StoredSkill.objects.acreate(
-            name="bad-files", description="x", files={"a.md": 1}, owner=user
-        )
-        await StoredSkill.objects.acreate(name="fine", description="Fine.", owner=user)
+        await StoredSkill.objects.acreate(name="Not Valid", description="x")
+        await StoredSkill.objects.acreate(name="bad-files", description="x", files={"a.md": 1})
+        await StoredSkill.objects.acreate(name="fine", description="Fine.")
 
-        assert [skill.name for skill in await aget_owned_skills(user)] == ["fine"]
+        names = ["Not Valid", "bad-files", "fine"]
+        assert [skill.name for skill in await aget_stored_skills(names)] == ["fine"]
 
-    async def test_agents_follow_a_shared_skill_renamed_and_drop_it_deleted(self):
+    async def test_agents_drop_a_deleted_skill(self):
         from django_ai_sdk.agents.services import AgentService
         from django_ai_sdk.skills.models import StoredSkill
         from django_ai_sdk.skills.services import SkillService, aget_skill_keys
@@ -458,13 +455,11 @@ class TestStoredSkills:
             {"name": "Writer", "skills": ["tone"]}, user=user
         )
 
-        await SkillService.update(skill.id, user=user, name="voice")
-        assert await aget_skill_keys(config) == ["voice"]
-
         await SkillService.delete(skill.id, user=user)
+
         assert await aget_skill_keys(config) == []
 
-    async def test_a_shared_skill_named_after_a_new_catalog_key_can_be_switched_off(self, settings):
+    async def test_a_skill_named_after_a_new_catalog_key_can_be_switched_off(self, settings):
         from django_ai_sdk.skills.models import StoredSkill
         from django_ai_sdk.skills.services import SkillService
         from tests.factories.db import UserFactory
@@ -480,15 +475,13 @@ class TestStoredSkills:
         from django_ai_sdk.skills.services import SkillService
         from tests.factories.db import UserFactory
 
-        user = await UserFactory.acreate()
+        user = await UserFactory.acreate(is_superuser=True)
         text = "    indented code\nthen text\n"
-        skill = await StoredSkill.objects.acreate(
-            name="code", description="x", instructions=text, owner=user
-        )
+        skill = await StoredSkill.objects.acreate(name="code", description="x", instructions=text)
 
         assert (await SkillService.update(skill.id, user=user, enabled=False)).instructions == text
 
-    async def test_a_shared_skill_cannot_take_an_ai_sdk_skills_name(self, settings):
+    async def test_a_stored_skill_cannot_take_an_ai_sdk_skills_name(self, settings):
         from django_ai_sdk.errors import UserError
         from django_ai_sdk.skills.services import SkillService
         from tests.factories.db import UserFactory
@@ -501,7 +494,7 @@ class TestStoredSkills:
                 user=admin, name="release-notes", description="Mine.", shared=True
             )
 
-    async def test_agents_follow_a_shared_skill_to_its_new_name(self, settings):
+    async def test_agents_follow_a_stored_skill_to_its_new_name(self, settings):
         from django_ai_sdk.agents.services import AgentService
         from django_ai_sdk.skills.models import StoredSkill
         from django_ai_sdk.skills.services import SkillService, aget_skill_keys
