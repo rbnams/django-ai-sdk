@@ -7,7 +7,8 @@ from typing import TYPE_CHECKING, Any, TypeGuard
 
 from cashews import Cache, CircuitBreakerOpen
 
-from django_ai_sdk.errors import UserError
+from django_ai_sdk.errors import ErrorCode, UserError
+from django_ai_sdk.integrations.icons import get_icon_url
 from django_ai_sdk.logger import get_logger
 from django_ai_sdk.permissions import Operation, PermissionDenied, PermissionDomain
 
@@ -26,6 +27,10 @@ logger = get_logger(__name__)
 
 class IntegrationNotConnectable(UserError):
     pass
+
+
+class VendorRefusedConnection(UserError):
+    code = ErrorCode.VENDOR_REFUSED
 
 
 class IntegrationStatus(StrEnum):
@@ -65,11 +70,17 @@ class Integration(UserOwned, ABC):
     #: Prepended to every tool's description.
     hint: str = ""
 
+    category: str = ""
+    description: str = ""
+    homepage: str = ""
+    simple_icon: str = ""
+
     permissions: list[type[BasePermission] | BasePermission] = []
     domain: PermissionDomain = PermissionDomain.INTEGRATIONS
 
     supports_connect: bool = False
     supports_test: bool = True
+    can_choose_tools: bool = False
 
     #: "oauth" (connect() returns a redirect_url), "api_key" (takes a `credential`) or None.
     connect_kind: str | None = None
@@ -123,11 +134,25 @@ class Integration(UserOwned, ABC):
     def kind(self) -> str:
         return "api"
 
+    @property
+    def icon_url(self) -> str:
+        return get_icon_url(self.simple_icon)
+
     async def get_tool_names(
         self, user: AbstractBaseUser | AnonymousUser | None = None
     ) -> list[str]:
         """Tool names for display; the default calls get_tools(), which may do I/O."""
         return [t.name for t in await self.get_tools(user)]
+
+    async def get_available_tool_names(
+        self, user: AbstractBaseUser | AnonymousUser | None = None
+    ) -> list[str]:
+        return []
+
+    async def set_tools(
+        self, user: AbstractBaseUser | AnonymousUser | None, tools: list[str]
+    ) -> list[str]:
+        raise UserError(f"The tools of {self.label or self.name} are managed by your admin")
 
     async def reconnect(self, user: AbstractBaseUser | AnonymousUser | None = None) -> None:
         """Reset this integration to a fresh state. No-op by default."""

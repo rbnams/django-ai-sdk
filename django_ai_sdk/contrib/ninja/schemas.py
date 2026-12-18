@@ -398,6 +398,14 @@ class ConnectIn(Schema):
     key: str | None = None
 
 
+class ToolsIn(Schema):
+    tools: list[str]
+
+
+class ToolsOut(Schema):
+    tools: list[str]
+
+
 class CompleteIn(Schema):
     code: str
     state: str

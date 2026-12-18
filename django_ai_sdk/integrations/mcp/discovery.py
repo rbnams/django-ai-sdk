@@ -15,13 +15,16 @@ from mcp.client.auth.utils import (
     handle_auth_metadata_response,
     handle_protected_resource_response,
 )
+from mcp.shared.auth import OAuthMetadata
 from mcp.shared.auth_utils import check_resource_allowed
+from pydantic import AnyHttpUrl
 
+from django_ai_sdk.integrations.base import VendorRefusedConnection
 from django_ai_sdk.logger import get_logger
 from django_ai_sdk.utils import resolve_setting
 
 if TYPE_CHECKING:
-    from mcp.shared.auth import OAuthMetadata, ProtectedResourceMetadata
+    from mcp.shared.auth import ProtectedResourceMetadata
 
 logger = get_logger(__name__)
 
@@ -77,6 +80,21 @@ class OAuthDiscovery:
     registration_endpoint: str | None = None
 
 
+def get_origin(url: str) -> str:
+    parsed = urlparse(url)
+    return f"{parsed.scheme}://{parsed.netloc}"
+
+
+def get_default_metadata(origin: str) -> OAuthMetadata:
+    return OAuthMetadata(
+        issuer=AnyHttpUrl(origin),
+        authorization_endpoint=AnyHttpUrl(f"{origin}/authorize"),
+        token_endpoint=AnyHttpUrl(f"{origin}/token"),
+        registration_endpoint=AnyHttpUrl(f"{origin}/register"),
+        response_types_supported=["code"],
+    )
+
+
 async def discover(
     mcp_url: str,
     expected_resource: str | None = None,
@@ -95,19 +113,28 @@ async def discover(
 
     logger.info("Discovering OAuth for MCP server: %s", mcp_url)
     async with httpx2.AsyncClient(timeout=_discovery_timeout(), follow_redirects=False) as client:
-        prm = await _fetch_protected_resource_metadata(client, mcp_url)
-
-        resource = str(prm.resource)
-        if expected_resource and not check_resource_allowed(
-            requested_resource=resource, configured_resource=expected_resource
-        ):
-            raise ValueError(f"Resource mismatch: expected {expected_resource}, got {resource}")
-
-        auth_servers = [str(s) for s in prm.authorization_servers]
-        logger.debug("Discovered %d authorization server(s) for %s", len(auth_servers), mcp_url)
-        await _validate_issuers(auth_servers, allowed_issuer_domains)
-
-        asm = await _fetch_authorization_server_metadata(client, auth_servers, mcp_url)
+        try:
+            prm = await _fetch_protected_resource_metadata(client, mcp_url)
+        except ValueError:
+            logger.info("No protected-resource metadata for %s; using its origin", mcp_url)
+            resource = None
+            origin = get_origin(mcp_url)
+            await _validate_issuers([origin], allowed_issuer_domains)
+            try:
+                asm = await _fetch_authorization_server_metadata(client, [origin], mcp_url)
+            except ValueError:
+                logger.info("No authorization-server metadata for %s; using default paths", origin)
+                asm = get_default_metadata(origin)
+        else:
+            resource = str(prm.resource)
+            if expected_resource and not check_resource_allowed(
+                requested_resource=resource, configured_resource=expected_resource
+            ):
+                raise ValueError(f"Resource mismatch: expected {expected_resource}, got {resource}")
+            auth_servers = [str(s) for s in prm.authorization_servers]
+            logger.debug("Discovered %d authorization server(s) for %s", len(auth_servers), mcp_url)
+            await _validate_issuers(auth_servers, allowed_issuer_domains)
+            asm = await _fetch_authorization_server_metadata(client, auth_servers, mcp_url)
         await _validate_endpoints(asm, allowed_issuer_domains)
 
     result = OAuthDiscovery(
@@ -154,7 +181,9 @@ async def _fetch_protected_resource_metadata(
         prm = await handle_protected_resource_response(response)
         if prm is not None:
             return prm
-    raise ValueError(f"Cannot discover resource metadata for {mcp_url}")
+    raise VendorRefusedConnection(
+        f"Could not find the sign-in setup of {urlparse(mcp_url).hostname or mcp_url}"
+    )
 
 
 async def _fetch_authorization_server_metadata(
@@ -178,9 +207,9 @@ async def _fetch_authorization_server_metadata(
                 break
         failed_issuers.append(server_url)
 
-    raise ValueError(
-        f"No valid OAuth metadata found. Tried {len(auth_servers)} issuer(s). "
-        f"Failed: {failed_issuers}"
+    logger.warning("No valid OAuth metadata found for %s; tried %s", mcp_url, failed_issuers)
+    raise VendorRefusedConnection(
+        f"The sign-in server of {urlparse(mcp_url).hostname or mcp_url} did not share its settings"
     )
 
 
