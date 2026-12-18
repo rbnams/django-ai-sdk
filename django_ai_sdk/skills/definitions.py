@@ -121,5 +121,6 @@ __all__ = [
     "Skill",
     "SkillPack",
     "check_skill",
+    "check_skill_files",
     "unpack_skills",
 ]

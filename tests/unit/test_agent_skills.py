@@ -404,13 +404,13 @@ class TestStoredSkills:
         class Personal(WithSkills):
             owned_skills = True
 
-        assert [s.name for s in await Personal().get_skills(user=owner)] == [
+        assert [s.name for s in await Personal().get_turn_skills(user=owner)] == [
             "brand-tone",
             "release-notes",
             "my-tone",
         ]
-        assert await Personal().get_skills(user=other) == [tone, notes]
-        assert await WithSkills().get_skills(user=owner) == [tone, notes]
+        assert await Personal().get_turn_skills(user=other) == [tone, notes]
+        assert await WithSkills().get_turn_skills(user=owner) == [tone, notes]
 
     async def test_a_runtime_agent_gives_its_picks_before_owned_skills(self, settings):
         from django_ai_sdk.agents.runtime import RuntimeAgent
@@ -428,7 +428,7 @@ class TestStoredSkills:
         class Personal(RuntimeAgent):
             owned_skills = True
 
-        skills = await Personal(config).get_skills(user=user)
+        skills = await Personal(config).get_turn_skills(user=user)
 
         assert [skill.name for skill in skills] == ["release-notes", "my-tone"]
 
@@ -439,9 +439,54 @@ class TestStoredSkills:
 
         user = await UserFactory.acreate()
         await StoredSkill.objects.acreate(name="Not Valid", description="x", owner=user)
+        await StoredSkill.objects.acreate(
+            name="bad-files", description="x", files={"a.md": 1}, owner=user
+        )
         await StoredSkill.objects.acreate(name="fine", description="Fine.", owner=user)
 
         assert [skill.name for skill in await aget_owned_skills(user)] == ["fine"]
+
+    async def test_agents_follow_a_shared_skill_renamed_and_drop_it_deleted(self):
+        from django_ai_sdk.agents.services import AgentService
+        from django_ai_sdk.skills.models import StoredSkill
+        from django_ai_sdk.skills.services import SkillService, aget_skill_keys
+        from tests.factories.db import UserFactory
+
+        user = await UserFactory.acreate(is_superuser=True)
+        skill = await StoredSkill.objects.acreate(name="tone", description="x")
+        config = await AgentService.create_runtime_agent(
+            {"name": "Writer", "skills": ["tone"]}, user=user
+        )
+
+        await SkillService.update(skill.id, user=user, name="voice")
+        assert await aget_skill_keys(config) == ["voice"]
+
+        await SkillService.delete(skill.id, user=user)
+        assert await aget_skill_keys(config) == []
+
+    async def test_a_shared_skill_named_after_a_new_catalog_key_can_be_switched_off(self, settings):
+        from django_ai_sdk.skills.models import StoredSkill
+        from django_ai_sdk.skills.services import SkillService
+        from tests.factories.db import UserFactory
+
+        user = await UserFactory.acreate(is_superuser=True)
+        skill = await StoredSkill.objects.acreate(name="writing", description="x")
+        settings.AI_SDK_SKILLS = CATALOG
+
+        assert not (await SkillService.update(skill.id, user=user, enabled=False)).enabled
+
+    async def test_an_edit_keeps_the_instructions_as_written(self):
+        from django_ai_sdk.skills.models import StoredSkill
+        from django_ai_sdk.skills.services import SkillService
+        from tests.factories.db import UserFactory
+
+        user = await UserFactory.acreate()
+        text = "    indented code\nthen text\n"
+        skill = await StoredSkill.objects.acreate(
+            name="code", description="x", instructions=text, owner=user
+        )
+
+        assert (await SkillService.update(skill.id, user=user, enabled=False)).instructions == text
 
     async def test_a_shared_skill_cannot_take_an_ai_sdk_skills_name(self, settings):
         from django_ai_sdk.errors import UserError

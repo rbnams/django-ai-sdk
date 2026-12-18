@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import pytest
 from django.contrib.auth.models import Permission
+from django.test.client import BOUNDARY, MULTIPART_CONTENT, encode_multipart
 
 from django_ai_sdk.skills.models import StoredSkill
 
@@ -88,7 +89,7 @@ def test_one_name_once(client, root, user):
     post(client, root, name="tone", description="x")
     response = post(client, root, name="tone", description="y")
 
-    assert response.status_code == 400
+    assert response.status_code == 409
     assert response.json()["message"] == "A skill named tone already exists."
 
 
@@ -202,3 +203,16 @@ def test_a_manager_changes_everyones(client, root, manager):
 
     assert patch(client, root, skill, description="y").status_code == 200
     assert client.delete(f"{root}{skill.id}/").status_code == 204
+
+
+def test_a_form_patch_leaves_out_what_it_does_not_send(client, root, user):
+    if root != "/drf/skills/":
+        pytest.skip("Only DRF reads form data")
+    skill = StoredSkill.objects.create(name="tone", description="x", owner=user)
+
+    body = encode_multipart(BOUNDARY, {"description": "y"})
+    response = client.patch(f"{root}{skill.id}/", body, content_type=MULTIPART_CONTENT)
+
+    assert response.status_code == 200
+    skill.refresh_from_db()
+    assert (skill.description, skill.enabled) == ("y", True)

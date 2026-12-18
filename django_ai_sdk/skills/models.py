@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any
+
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
@@ -8,7 +10,6 @@ from django_ai_sdk.skills.definitions import (
     MAX_DESCRIPTION_LENGTH,
     MAX_NAME_LENGTH,
     Skill,
-    check_skill,
     check_skill_files,
 )
 
@@ -52,7 +53,7 @@ class StoredSkill(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
-    owner_id: int | None
+    owner_id: Any
 
     class Meta:
         ordering = ["name"]
@@ -71,12 +72,12 @@ class StoredSkill(models.Model):
     def clean(self) -> None:
         super().clean()
         try:
-            check_skill(self.name, self.description, self.instructions)
-            check_skill_files(self.name, self.files)
+            self.to_skill()
         except ValueError as exc:
             raise ValidationError(str(exc)) from exc
 
     def to_skill(self) -> Skill:
+        check_skill_files(self.name, self.files)
         return Skill(
             name=self.name,
             description=self.description,

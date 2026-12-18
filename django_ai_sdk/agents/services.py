@@ -553,7 +553,8 @@ class AgentService(PermissionsMixin):
 
         skill_keys = data.get("skills")
         if skill_keys:
-            await acheck_skill_keys(skill_keys, keep=await aget_skill_keys(config))
+            current = await aget_skill_keys(config)
+            await acheck_skill_keys([key for key in skill_keys if key not in current])
         settings_data = {field: value for field, value in data.items() if field != "skills"}
         await check_oversight_policy_change(
             data.get("oversight_policy"), current=config.oversight_policy, user=user

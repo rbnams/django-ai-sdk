@@ -797,7 +797,7 @@ class SkillViewSet(ApiViewSet):
         return Response(s.StoredSkillSerializer(row).data, status=201)
 
     def partial_update(self, request: Request, skill_id: str) -> Response:
-        serializer = self.get_serializer(data=request.data)
+        serializer = self.get_serializer(data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         row = update_skill(int(skill_id), user=request.user, **serializer.validated_data)
         return Response(s.StoredSkillSerializer(row).data)

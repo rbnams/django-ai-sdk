@@ -442,7 +442,7 @@ class Agent(ABC, AgentInfoMixin, InlineFileCapability):
     ) -> list[Any]:
         """The tools the model gets in a turn: `get_tools()`, then the skill tools."""
         tools = await self.get_tools(thread_id=thread_id, user=user)
-        if skills := await self.get_skills(thread_id, user):
+        if skills := await self.get_turn_skills(thread_id, user):
             tools.extend(await build_skill_tools(skills))
         return tools
 
@@ -451,10 +451,18 @@ class Agent(ABC, AgentInfoMixin, InlineFileCapability):
         thread_id: str = "",
         user: AbstractBaseUser | AnonymousUser | None = None,
     ) -> list[Skill | SkillStore]:
-        """Return this turn's skills, packs unpacked, then the user's own with `owned_skills`."""
-        skills = unpack_skills(self.skills)
+        """The skills this agent offers in this turn, packs unpacked, in order: first name wins."""
+        return unpack_skills(self.skills)
+
+    async def get_turn_skills(
+        self,
+        thread_id: str = "",
+        user: AbstractBaseUser | AnonymousUser | None = None,
+    ) -> list[Skill | SkillStore]:
+        """Return `get_skills()`, then the user's own stored skills with `owned_skills`."""
+        skills = await self.get_skills(thread_id, user)
         if self.owned_skills:
-            skills.extend(await aget_owned_skills(user))
+            skills = [*skills, *await aget_owned_skills(user)]
         return skills
 
     async def get_agent_tools(
