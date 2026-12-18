@@ -432,6 +432,47 @@ class TestStoredSkills:
 
         assert [skill.name for skill in skills] == ["release-notes", "my-tone"]
 
+    async def test_a_stored_skill_that_is_no_longer_valid_is_left_out(self):
+        from django_ai_sdk.skills.models import StoredSkill
+        from django_ai_sdk.skills.services import aget_owned_skills
+        from tests.factories.db import UserFactory
+
+        user = await UserFactory.acreate()
+        await StoredSkill.objects.acreate(name="Not Valid", description="x", owner=user)
+        await StoredSkill.objects.acreate(name="fine", description="Fine.", owner=user)
+
+        assert [skill.name for skill in await aget_owned_skills(user)] == ["fine"]
+
+    async def test_a_shared_skill_cannot_take_an_ai_sdk_skills_name(self, settings):
+        from django_ai_sdk.errors import UserError
+        from django_ai_sdk.skills.services import SkillService
+        from tests.factories.db import UserFactory
+
+        settings.AI_SDK_SKILLS = CATALOG
+        admin = await UserFactory.acreate(is_superuser=True)
+
+        with pytest.raises(UserError, match="already exists"):
+            await SkillService.create(
+                user=admin, name="release-notes", description="Mine.", shared=True
+            )
+
+    async def test_agents_follow_a_shared_skill_to_its_new_name(self, settings):
+        from django_ai_sdk.agents.services import AgentService
+        from django_ai_sdk.skills.models import StoredSkill
+        from django_ai_sdk.skills.services import SkillService, aget_skill_keys
+        from tests.factories.db import UserFactory
+
+        settings.AI_SDK_SKILLS = CATALOG
+        admin = await UserFactory.acreate(is_superuser=True)
+        row = await StoredSkill.objects.acreate(name="minutes", description="Minutes.")
+        config = await AgentService.create_runtime_agent(
+            {"name": "Writer", "skills": ["release-notes", "minutes"]}, user=admin
+        )
+
+        await SkillService.update(row.pk, user=admin, name="meeting-minutes")
+
+        assert await aget_skill_keys(config) == ["release-notes", "meeting-minutes"]
+
     def test_a_stored_skill_keeps_the_skill_md_limits(self):
         from django.core.exceptions import ValidationError
 
