@@ -30,9 +30,7 @@ class AgentSkills(models.Model):
 
 
 class StoredSkill(models.Model):
-    """A skill written in the app instead of in code. Without an owner it is everyone's and
-    runtime agents pick it by name; with one, only that user has it, in agents with `owned_skills`.
-    """
+    """A skill written in the app: everyone's without an owner, else only the owner's."""
 
     name = models.CharField(
         max_length=MAX_NAME_LENGTH, help_text="Lowercase letters, digits and dashes."

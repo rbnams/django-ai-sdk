@@ -583,7 +583,6 @@ class StoredSkillSerializer(serializers.Serializer):
     instructions = serializers.CharField()
     files = serializers.SerializerMethodField()
     enabled = serializers.BooleanField()
-    # Everyone's; else the caller's own.
     shared = serializers.SerializerMethodField()
 
     def get_shared(self, obj: Any) -> bool:
@@ -597,7 +596,6 @@ class StoredSkillCreateSerializer(serializers.Serializer):
     name = serializers.CharField(required=False, default="", allow_blank=True)
     description = serializers.CharField(required=False, default="", allow_blank=True)
     instructions = serializers.CharField(required=False, default="", allow_blank=True)
-    # SKILL.md text: its frontmatter and body fill the fields left empty.
     markdown = serializers.CharField(required=False, default="", allow_blank=True)
     files = serializers.DictField(
         child=serializers.CharField(allow_blank=True, trim_whitespace=False), required=False
