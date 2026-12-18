@@ -74,6 +74,7 @@ def test_from_a_skill_md_text_the_typed_fields_win(client, root, user):
         ({"name": "!!", "description": "x"}, "must be lowercase letters"),
         ({"markdown": "---\nname: [\n---\nx"}, "not valid YAML"),
         ({"name": "tone", "description": "x", "files": {f"{n}.md": "" for n in range(21)}}, "more than 20 files"),
+        ({"name": "tone", "description": "x", "files": {"": "x"}}, "file paths must be 1 to 255"),
     ],
 )
 def test_a_bad_skill_says_why(client, root, user, data, message):
