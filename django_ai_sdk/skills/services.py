@@ -3,9 +3,11 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from asgiref.sync import sync_to_async
+from django.db import IntegrityError
 from django.utils.text import slugify
 
 from django_ai_sdk.errors import NotFound, UserError
+from django_ai_sdk.logger import get_logger
 from django_ai_sdk.permissions import Operation, PermissionDomain, PermissionsMixin, user_pk
 from django_ai_sdk.skills.conf import SKILLS_APP, get_skill_registry, is_installed
 from django_ai_sdk.skills.definitions import MAX_NAME_LENGTH, Skill, check_skill_files
@@ -19,6 +21,8 @@ if TYPE_CHECKING:
     from django_ai_sdk.agents.models import AgentSettings
     from django_ai_sdk.skills.models import StoredSkill
     from django_ai_sdk.types import UserType
+
+logger = get_logger(__name__)
 
 
 async def aget_skill_keys(agent: AgentSettings) -> list[str]:
@@ -63,8 +67,7 @@ def get_skill_keys_by_agent(agent_ids: Iterable[Any]) -> dict[Any, list[str]]:
 
 
 async def aget_skill_catalog() -> dict[str, str]:
-    """What a runtime agent can pick: AI_SDK_SKILLS keys to their dotted path, then the
-    names of everyone's enabled stored skills to "". AI_SDK_SKILLS wins a clash."""
+    """Return AI_SDK_SKILLS keys to their dotted path, then everyone's enabled stored skills to ""."""
     if not is_installed():
         return {}
     from django_ai_sdk.skills.models import StoredSkill
@@ -99,7 +102,7 @@ async def aget_stored_skills(names: Sequence[str]) -> list[Skill]:
 
     rows = StoredSkill.objects.filter(owner__isnull=True, enabled=True, name__in=list(names))
     found = {row.name: row async for row in rows}
-    return [found[name].to_skill() for name in names if name in found]
+    return _to_skills(found[name] for name in names if name in found)
 
 
 async def aget_owned_skills(user: AbstractBaseUser | AnonymousUser | None) -> list[Skill]:
@@ -109,7 +112,20 @@ async def aget_owned_skills(user: AbstractBaseUser | AnonymousUser | None) -> li
     from django_ai_sdk.skills.models import StoredSkill
 
     rows = StoredSkill.objects.filter(owner_id=user.pk, enabled=True)
-    return [row.to_skill() async for row in rows]
+    return _to_skills([row async for row in rows])
+
+
+def _to_skills(rows: Iterable[StoredSkill]) -> list[Skill]:
+    """Return the rows as skills, leaving out and logging a row that is no longer a valid skill."""
+    skills = []
+    for row in rows:
+        try:
+            skills.append(row.to_skill())
+        except ValueError:
+            logger.warning(
+                "Stored skill %s is not a valid skill; it is left out", row.pk, exc_info=True
+            )
+    return skills
 
 
 async def aset_skill_keys(agent: AgentSettings, keys: Sequence[str]) -> None:
@@ -139,16 +155,34 @@ def _read_skill(
 
 
 async def _save(row: StoredSkill, skill: Skill) -> StoredSkill:
-    from django_ai_sdk.skills.models import StoredSkill
+    from django_ai_sdk.skills.models import AgentSkills, StoredSkill
 
+    renamed_from = row.name if row.pk and row.owner_id is None and row.name != skill.name else ""
     row.name = skill.name
     row.description = skill.description
     row.instructions = skill.instructions
     row.files = dict(skill.files)
-    taken = StoredSkill.objects.filter(owner_id=row.owner_id, name=row.name)
-    if await taken.exclude(pk=row.pk).aexists():
-        raise UserError(f"A skill named {row.name} already exists.")
-    await row.asave()
+    taken = UserError(f"A skill named {row.name} already exists.")
+    if row.owner_id is None and row.name in get_skill_registry():
+        raise taken
+    if (
+        await StoredSkill.objects.filter(owner_id=row.owner_id, name=row.name)
+        .exclude(pk=row.pk)
+        .aexists()
+    ):
+        raise taken
+    try:
+        await row.asave()
+    except IntegrityError as exc:
+        raise taken from exc
+    if renamed_from:
+        # Agents pick a shared skill by name, so they follow it to its new one.
+        async for picked in AgentSkills.objects.all():
+            if renamed_from in picked.skill_keys:
+                picked.skill_keys = [
+                    row.name if key == renamed_from else key for key in picked.skill_keys
+                ]
+                await picked.asave(update_fields=["skill_keys"])
     return row
 
 

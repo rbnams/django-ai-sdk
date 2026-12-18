@@ -82,7 +82,7 @@ The `skills` key of the runtime agent endpoints holds the keys it picks, stored 
 
 ## Skills written in the app
 
-A skill can also be a `StoredSkill` row, written in the admin or your own screens instead of in code: `name`, `description` and `instructions`, with the same limits (`full_clean()` checks them). A row without an `owner` is everyone's: a runtime agent picks it by its name, like an `AI_SDK_SKILLS` key, after the `AI_SDK_SKILLS` entries it picks. The catalog endpoints list it after them with `path: ""`; an `AI_SDK_SKILLS` key of the same name wins. A disabled row is skipped.
+A skill can also be a `StoredSkill` row, written in the admin or your own screens instead of in code: `name`, `description` and `instructions`, with the same limits (`full_clean()` checks them). A row without an `owner` is everyone's: a runtime agent picks it by its name, like an `AI_SDK_SKILLS` key, after the `AI_SDK_SKILLS` entries it picks. The catalog endpoints list it after them with `path: ""`. An `AI_SDK_SKILLS` key takes its name: the API refuses a row of that name. Renaming a row through the API renames it in the agents that pick it. A disabled row is skipped, and so is a row that no longer passes `full_clean()`, with a warning in the log.
 
 ```python
 from django_ai_sdk.skills.models import StoredSkill
@@ -94,7 +94,7 @@ await StoredSkill.objects.acreate(
 )
 ```
 
-A row with an `owner` is that user's own: it is not in the catalog, and only that user has it, in every agent with `owned_skills = True`, right after the agent's declared skills. Deleting the user deletes their skills.
+A row with an `owner` is that user's own: it is not in the catalog, and only that user has it, in every agent with `owned_skills = True`, after all the skills the agent declares or picks, so those win a name clash. Deleting the user deletes their skills.
 
 ```python
 class AssistantAgent(Agent):

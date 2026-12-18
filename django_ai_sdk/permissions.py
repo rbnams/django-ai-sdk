@@ -488,9 +488,7 @@ class SkillDefaultPermission(BasePermission):
         operation: Operation,
         queryset: QuerySet,
     ) -> QuerySet:
-        """Checking the model permission may query the database, so async callers should
-        wrap this in `sync_to_async`.
-        """
+        """Return the user's own rows, plus everyone's with SHARED_PERMISSION; wrap in sync_to_async."""
         if user is None or not bool(user.is_authenticated):
             return queryset.none()
         mine = Q(owner_id=user.pk)

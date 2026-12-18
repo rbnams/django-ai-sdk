@@ -3,11 +3,13 @@ from __future__ import annotations
 from collections.abc import Collection
 from typing import Any
 
+from django.core.exceptions import ImproperlyConfigured
 from django.http import HttpRequest
 from ninja import Router
 
 from django_ai_sdk.contrib.ninja.routing import ApiRouter
 from django_ai_sdk.contrib.ninja.schemas import StoredSkillIn, StoredSkillOut, StoredSkillPatch
+from django_ai_sdk.skills.conf import SKILLS_APP, is_installed
 from django_ai_sdk.skills.services import SkillService
 
 routes = ApiRouter()
@@ -36,4 +38,6 @@ async def delete_skill(request: HttpRequest, skill_id: int) -> Any:
 
 def get_skills_router(*, exclude: Collection[str] = (), **router_kwargs: Any) -> Router:
     """A new Router with the stored skill endpoints; mount with ``api.add_router("/", ...)``."""
+    if not is_installed():
+        raise ImproperlyConfigured(f"The skill endpoints need {SKILLS_APP!r} in INSTALLED_APPS.")
     return routes.build(exclude=exclude, **router_kwargs)

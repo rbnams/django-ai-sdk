@@ -20,6 +20,7 @@ MAX_DESCRIPTION_LENGTH = 1024
 MAX_INSTRUCTIONS_LENGTH = 40_000
 MAX_FILES = 20
 MAX_FILES_LENGTH = 500_000
+MAX_PATH_LENGTH = 255
 
 NAME_PATTERN = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 
@@ -49,6 +50,8 @@ def check_skill_files(name: str, files: Any) -> None:
         isinstance(path, str) and isinstance(text, str) for path, text in files.items()
     ):
         raise ValueError(f"Skill {name!r}: the files must map paths to texts.")
+    if any(not path.strip() or len(path) > MAX_PATH_LENGTH for path in files):
+        raise ValueError(f"Skill {name!r}: file paths must be 1 to {MAX_PATH_LENGTH} characters.")
     if len(files) > MAX_FILES:
         raise ValueError(f"Skill {name!r}: more than {MAX_FILES} files.")
     if sum(len(text) for text in files.values()) > MAX_FILES_LENGTH:
