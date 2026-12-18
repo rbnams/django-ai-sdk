@@ -451,8 +451,7 @@ class Agent(ABC, AgentInfoMixin, InlineFileCapability):
         thread_id: str = "",
         user: AbstractBaseUser | AnonymousUser | None = None,
     ) -> list[Skill | SkillStore]:
-        """The skills this agent offers in this turn, packs unpacked, in order: first name wins.
-        With `owned_skills`, the user's own stored skills come next."""
+        """Return this turn's skills, packs unpacked, then the user's own with `owned_skills`."""
         skills = unpack_skills(self.skills)
         if self.owned_skills:
             skills.extend(await aget_owned_skills(user))

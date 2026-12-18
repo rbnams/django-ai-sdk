@@ -11,7 +11,7 @@ from django_ai_sdk.common import prompt
 from django_ai_sdk.protocols.vercel import VercelProtocolHandler
 from django_ai_sdk.skills.conf import get_skill_registry
 from django_ai_sdk.skills.definitions import unpack_skills
-from django_ai_sdk.skills.services import aget_skill_keys, aget_stored_skills
+from django_ai_sdk.skills.services import aget_owned_skills, aget_skill_keys, aget_stored_skills
 from django_ai_sdk.storage.db import DbStorageAdapter
 
 if TYPE_CHECKING:
@@ -112,14 +112,14 @@ class RuntimeAgent(Agent):
         thread_id: str = "",
         user: AbstractBaseUser | AnonymousUser | None = None,
     ) -> list[Skill | SkillStore]:
-        """The skills of `Agent.get_skills`, then the ones this agent's settings pick:
-        AI_SDK_SKILLS entries, then stored skills."""
-        skills = await super().get_skills(thread_id, user)
+        """Return `skills`, the AI_SDK_SKILLS and stored skills the settings pick, then owned ones."""
         skill_registry = get_skill_registry()
         keys = await aget_skill_keys(self._config)
         picked = [import_string(path) for key in keys if (path := skill_registry.get(key))]
         stored = await aget_stored_skills([key for key in keys if key not in skill_registry])
-        return [*skills, *unpack_skills(picked), *stored]
+        # The user's own skills come last, so the first name wins over them, not the reverse.
+        owned = await aget_owned_skills(user) if self.owned_skills else []
+        return [*unpack_skills(self.skills), *unpack_skills(picked), *stored, *owned]
 
     def __repr__(self) -> str:
         return f"<RuntimeAgent id={self.agent_id!r} name={self.name!r}>"

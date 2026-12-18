@@ -94,7 +94,7 @@ await StoredSkill.objects.acreate(
 )
 ```
 
-A row with an `owner` is that user's own: it is not in the catalog, and only that user has it, in every agent with `owned_skills = True`, right after the agent's declared skills. Deleting the user deletes their skills.
+A row with an `owner` is that user's own: it is not in the catalog, and only that user has it, in every agent with `owned_skills = True`, after all the skills the agent declares or picks, so those win a name clash. Deleting the user deletes their skills.
 
 ```python
 class AssistantAgent(Agent):

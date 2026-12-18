@@ -412,7 +412,7 @@ class TestStoredSkills:
         assert await Personal().get_skills(user=other) == [tone, notes]
         assert await WithSkills().get_skills(user=owner) == [tone, notes]
 
-    async def test_a_runtime_agent_gives_owned_skills_before_its_picks(self, settings):
+    async def test_a_runtime_agent_gives_its_picks_before_owned_skills(self, settings):
         from django_ai_sdk.agents.runtime import RuntimeAgent
         from django_ai_sdk.agents.services import AgentService
         from django_ai_sdk.skills.models import StoredSkill
@@ -430,7 +430,7 @@ class TestStoredSkills:
 
         skills = await Personal(config).get_skills(user=user)
 
-        assert [skill.name for skill in skills] == ["my-tone", "release-notes"]
+        assert [skill.name for skill in skills] == ["release-notes", "my-tone"]
 
     def test_a_stored_skill_keeps_the_skill_md_limits(self):
         from django.core.exceptions import ValidationError
